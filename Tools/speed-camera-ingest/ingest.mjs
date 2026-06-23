@@ -182,8 +182,10 @@ async function fetchDGTRadars() {
   try {
     const res = await fetchWithTimeout(url, {}, 120_000);
     const xml = await res.text();
-    // DATEX2 carries coordinates as <latitude>..</latitude><longitude>..</longitude>.
-    const re = /<latitude>([\-\d.]+)<\/latitude>\s*<longitude>([\-\d.]+)<\/longitude>/g;
+    // DATEX2 v1.0 from DGT namespaces the elements (e.g. <_0:latitude>) and
+    // pretty-prints them, so allow an optional ns prefix and whitespace between
+    // the lat/lon tags. ~784 fixed-radar points.
+    const re = /<(?:\w+:)?latitude>\s*([\-\d.]+)\s*<\/(?:\w+:)?latitude>\s*<(?:\w+:)?longitude>\s*([\-\d.]+)\s*<\/(?:\w+:)?longitude>/g;
     const cameras = [];
     let m;
     let i = 0;
