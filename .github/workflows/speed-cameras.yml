@@ -1,6 +1,6 @@
 name: Publish speed-camera dataset
 
-# Daily rebuild of the fixed speed-camera dataset the Volting app downloads.
+# Daily rebuild of the published fixed speed-camera dataset.
 # Validate-then-publish: if the ingest's failsafe gate trips (empty source,
 # count floor, or >15% swing vs the last release), the job fails and nothing is
 # uploaded, so the previously published release stays live. Re-runnable by hand.

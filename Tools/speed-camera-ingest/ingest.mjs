@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 //
-// ingest.mjs — builds the Volting speed-camera dataset for the iOS app.
+// ingest.mjs — builds the published speed-camera dataset.
 //
-// Runs in CI (weekly), NOT on user devices. It pulls fixed speed cameras from
-// the open sources, normalizes them to the app's `SpeedCamera` JSON shape,
-// validates the result (failsafe gate), and writes:
-//   - speed-cameras.json   the dataset the app downloads
-//   - manifest.json        {version, url, sha256, count} the app fetches first
+// Runs in CI on a schedule. It pulls fixed speed cameras from the open sources,
+// normalizes them to a compact JSON shape, validates the result (failsafe
+// gate), and writes:
+//   - speed-cameras.json   the dataset
+//   - manifest.json        {version, url, sha256, count} for integrity checking
 //
 // On any validation failure it exits non-zero WITHOUT writing outputs, so the
 // workflow aborts and the previously published release stays live.
@@ -48,8 +48,8 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 // Overpass rejects requests with a missing/blocked User-Agent (returns 406), so
-// always identify ourselves.
-const USER_AGENT = "VoltingSpeedCameraIngest/1.0 (+https://github.com/tciuro/Volting)";
+// always identify ourselves (pointing at this public data repo).
+const USER_AGENT = "volting-support-data ingest/1.0 (+https://github.com/tciuro/volting-support-data)";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
