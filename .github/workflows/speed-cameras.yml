@@ -59,7 +59,7 @@ jobs:
         run: |
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --title "Speed camera dataset" \
-              --notes "Rolling fixed speed-camera dataset for the Volting app." --latest=false
+              --notes "Rolling automated speed-camera dataset." --latest=false
           fi
           gh release upload "$RELEASE_TAG" \
             out/speed-cameras.json out/manifest.json --clobber
