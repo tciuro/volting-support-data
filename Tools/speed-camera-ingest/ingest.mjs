@@ -138,7 +138,16 @@ async function fetchOSM() {
   return [...byId.values()];
 }
 
-/** France data.gouv.fr fixed radars (CSV). Best-effort; returns [] on failure. */
+/** Map a French radar `type` to our camera kind. */
+function frenchKind(type) {
+  const t = (type || "").toLowerCase();
+  if (t.includes("feu rouge")) return "redLight";
+  if (t.includes("moyenne") || t.includes("itin")) return "sectionControl";
+  return "fixed";
+}
+
+/** France data.gouv.fr radars (CSV) — carries the posted limit + type, so we
+ *  pull `maxSpeedKPH` and `kind`. Best-effort; returns [] on failure. */
 async function fetchFranceRadars() {
   const url =
     "https://www.data.gouv.fr/fr/datasets/r/8a22b5a8-4b65-41be-891a-7c0aead4ba51"; // radars CSV
@@ -146,26 +155,34 @@ async function fetchFranceRadars() {
     const res = await fetchWithTimeout(url, {}, 120_000);
     const text = await res.text();
     const [header, ...rows] = text.split(/\r?\n/).filter(Boolean);
-    const cols = header.split(/[;,]/).map((c) => c.trim().toLowerCase());
-    const latIdx = cols.findIndex((c) => c.includes("latitude") || c === "lat");
-    const lonIdx = cols.findIndex((c) => c.includes("longitude") || c === "lon" || c === "lng");
+    const cols = header.split(",").map((c) => c.trim().toLowerCase());
+    const latIdx = cols.indexOf("latitude");
+    const lonIdx = cols.indexOf("longitude");
+    const idIdx = cols.indexOf("id");
+    const typeIdx = cols.indexOf("type");
+    const speedIdx = cols.indexOf("vitesse_vehicules_legers_kmh");
     if (latIdx < 0 || lonIdx < 0) throw new Error("lat/lon columns not found");
     const cameras = [];
     rows.forEach((row, i) => {
-      const f = row.split(/[;,]/);
+      const f = row.split(",");
       const lat = Number.parseFloat(f[latIdx]);
       const lon = Number.parseFloat(f[lonIdx]);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        cameras.push({
-          id: `FR-${i}`,
-          latitude: lat,
-          longitude: lon,
-          kind: "fixed",
-          maxSpeedKPH: null,
-          directionDegrees: null,
-          source: "FR",
-        });
-      }
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      // The CSV has some unquoted commas in text fields that shift later columns;
+      // lat/lon sit before those, but only trust type/speed when the row's column
+      // count matches the header. Red-light cameras legitimately have no speed.
+      const aligned = f.length === cols.length;
+      const speed = aligned ? Number.parseInt(f[speedIdx], 10) : NaN;
+      const maxSpeedKPH = Number.isFinite(speed) && speed >= 10 && speed <= 200 ? speed : null;
+      cameras.push({
+        id: aligned && f[idIdx] ? `FR-${f[idIdx]}` : `FR-row-${i}`,
+        latitude: lat,
+        longitude: lon,
+        kind: aligned ? frenchKind(f[typeIdx]) : "fixed",
+        maxSpeedKPH,
+        directionDegrees: null,
+        source: "FR",
+      });
     });
     console.log(`France data.gouv.fr: ${cameras.length} cameras`);
     return cameras;
@@ -175,7 +192,10 @@ async function fetchFranceRadars() {
   }
 }
 
-/** Spain DGT "Radares fijos" (DATEX2 XML). Best-effort regex extraction. */
+/** Spain DGT (DATEX2 XML). This feed is the average-speed *section* dataset
+ *  (CVM — cinemómetros de velocidad media): each record is a section with a
+ *  from/to endpoint and NO posted-limit field, so we emit the endpoints as
+ *  `sectionControl` with no maxSpeedKPH. Best-effort regex extraction. */
 async function fetchDGTRadars() {
   const url =
     "https://infocar.dgt.es/datex2/dgt/PredefinedLocationsPublication/radares/content.xml";
@@ -184,7 +204,7 @@ async function fetchDGTRadars() {
     const xml = await res.text();
     // DATEX2 v1.0 from DGT namespaces the elements (e.g. <_0:latitude>) and
     // pretty-prints them, so allow an optional ns prefix and whitespace between
-    // the lat/lon tags. ~784 fixed-radar points.
+    // the lat/lon tags. Two endpoints per section.
     const re = /<(?:\w+:)?latitude>\s*([\-\d.]+)\s*<\/(?:\w+:)?latitude>\s*<(?:\w+:)?longitude>\s*([\-\d.]+)\s*<\/(?:\w+:)?longitude>/g;
     const cameras = [];
     let m;
@@ -197,7 +217,7 @@ async function fetchDGTRadars() {
           id: `DGT-${i++}`,
           latitude: lat,
           longitude: lon,
-          kind: "fixed",
+          kind: "sectionControl",
           maxSpeedKPH: null,
           directionDegrees: null,
           source: "DGT",
